@@ -1,239 +1,161 @@
-/*
-
-simple last.fm jQuery plugin
-shows recently played tracks
-
-https://github.com/mmoss/jquery-lastfm
-
-Author: Ringo Rohe
-       - with much help from Douglas Neiner
-
--- lastplayed --
-
-Options:
-
-apikey:         (string) Last.fm API key - get it from here: https://www.lastfm.com/api/account
-username:       (string) username
-limit:          (int) Number of tracks to load - optional, default is 20
-cover:          (bool) show covers - optional, default is true
-datetime:       (bool) show date and time - optional, default is true
-refresh:        (int) number of seconds to check for new tracks - optional, default is 0 (no refresh)
-grow:           (bool) if true new tracks extend the box, if false older tracks will be removed - optional, default is false
-shownowplaying: (bool) shows currently playing tracks - optional, default is true
-
-
-Usage:
-
-$(document).ready(function() {
-    $('#lastBox').lastplayed({
-        apikey:     'b25b9595...',
-        username:   'Username',
-        limit:      5,
-        cover:      true,
-        datetime:   true,
-        refresh:    30,
-        grow:       true
-    });
-});
-
-
-
--- nowplaying --
-
-Options
-
-apikey:         (string) Last.fm API key - get it from here: https://www.lastfm.com/api/account
-username:       (string) username
-refresh:        (int) number of seconds to check for new tracks - optional, default is 0 (no refresh)
-icon:           (string) url of a Icon showed beside the text - optional, default is false
-hide:           (bool) hides the element when nothing is playing - optional, default is false
-notplayingtext: (string) text that is shown when nothing is played - optional, default is 'nothing playing'
-
-Usage:
-
-$('#nowPlayingBox').nowplaying({
-    apikey:         'b25b9595...',
-    username:       'Username',
-    refresh:        30,
-    icon:           'https://cdn.last.fm/flatness/global/icon_eq.gif',
-    hide:           false,
-    notplayingtext: 'some text'
-});
-
-
-
-
-############## BUGS ####################
-- tell me if you find some
-
-
-
-*/
-
 (function ($) {
-  /* ######################### Now Playing Class definition ################################# */
+  function buildLastFmTrackUrl(username, artist, album, trackName) {
+    var base =
+      "https://www.last.fm/user/"
+      + encodeURIComponent(username)
+      + "/library/music/"
+      + encodeURIComponent(artist || "");
+
+    if (album) {
+      base +=
+        "/"
+        + encodeURIComponent(album)
+        + "/"
+        + encodeURIComponent(trackName || "");
+    } else {
+      base += "/_/" + encodeURIComponent(trackName || "");
+    }
+
+    return base + "/";
+  }
 
   var nowPlayingClass = function (elem, options) {
     var $myDiv = elem,
-      refresh = parseInt(options["refresh"], 20),
-      timer,
-      lastCurrentPlaying = false;
-
-    if (refresh > 0) {
-      timer = window.setInterval(function () {
-        nowPlayingInterval();
-      }, refresh * 1000);
-    }
-
-    nowPlayingInterval();
-
-    function nowPlayingInterval() {
-      // remove error div if exists
-      $myDiv.children(".error").remove();
-
-      //create URL
-      var url = "https://ws.audioscrobbler.com/2.0/?callback=?",
-        params = {
-          method: "user.getrecenttracks",
-          format: "json",
-          limit: 1,
-          user: options.username,
-          api_key: options.apikey,
-        };
-
-      //sending request
-      $.getJSON(url, params, function (data) {
-        //check for errors
-        if (!data || !data.recenttracks) {
-          return error('Username "' + options.username + '" does not exist!');
-        } else if (!data.recenttracks.track) {
-          return error('"' + options.username + '" has no tracks to show!');
-        }
-
-        var track = data.recenttracks.track[0];
-
-        if (track && track["@attr"] && track["@attr"].nowplaying == "true") {
-          var html = "";
-
-          if (options.icon) {
-            html =
-              html +
-              '<p class="playing-now"><img src="' +
-              options.icon +
-              '" class="icon" />' +
-              "&nbsp";
-          }
-
-          html =
-            html +
-            '<span class="titleNowPlaying">Now Playing:<br></span>' +
-            '<p class="playing-now"><object class="bars"><button class="bar bar1" /><button class="bar bar2" /><button class="bar bar3" /></object><span class="playing-info"><span class="info-connector">Artist: </span>' +
-            '<span class="artist">' +
-            '<a href="https://last.fm/user/' + options.username + '/library/music/' +
-            track.artist["#text"] +
-            '/" target="_blank">' +
-            track.artist["#text"] +
-            "</a>" +
-            "</span>" + '<span class="track"><span class="info-connector"> / Track: </span>' +
-            '<a href="https://last.fm/user/' + options.username + '/library/music/' +
-            track.artist["#text"] +
-            "/" +
-            "-" +
-            "/" +
-            track.name +
-            '/" target="_blank">' +
-            track.name +
-            "</a>" +
-            "</span>"
-            ;
-
-          if (track.album["#text"]) {
-            html =
-              html +
-              '<span class="album"><span class="info-connector"> / Album: </span>' +
-              '<a href="https://last.fm/user/' + options.username + '/library/music/' +
-              track.artist["#text"] +
-              "/" +
-              track.album["#text"] +
-              '/" target="_blank">' +
-              track.album["#text"] +
-              "</a>" +
-              "</span></p>";
-          }
-
-          $myDiv.show();
-          update(html);
-        } else {
-          if (options.hide) {
-            $myDiv.hide();
-          } else {
-            update(options.notplayingtext);
-          }
-        }
-      });
-    }
-
-    function error(message) {
-      $("<p>", {
-        className: "error",
-        html: message,
-      }).appendTo($myDiv);
-      window.clearInterval(timer);
-    }
+      refresh = parseInt(options.refresh, 10) || 0,
+      timer;
 
     function update(html) {
       $myDiv.html(html);
     }
-  };
 
-  /* ######################## Now Playing Class ends here ################################# */
-
-  /* ##################################### Recent Tracks Function ########################### */
-
-  $.fn.lastplayed = function (options) {
-    var opts = $.extend({}, $.fn.lastplayed.defaults, options);
-
-    if (typeof options.username === "undefined") {
-      return this;
+    function showNotPlaying() {
+      if (options.hide) {
+        $myDiv.hide();
+      } else {
+        $myDiv.show();
+        update(options.notplayingtext);
+      }
     }
 
-    if (typeof options.apikey === "undefined") {
-      return this;
+    function nowPlayingInterval() {
+      var lbUser = options.lbUsername || options.username,
+        url =
+          "https://api.listenbrainz.org/1/user/"
+          + encodeURIComponent(lbUser)
+          + "/playing-now";
+
+      $.ajax({
+        url: url,
+        dataType: "json",
+        cache: false,
+      })
+        .done(function (data) {
+          var payload = data && data.payload,
+            listens = payload && payload.listens,
+            isPlaying = Boolean(
+              payload && payload.playing_now && listens && listens.length > 0,
+            );
+
+          if (isPlaying) {
+            var meta = listens[0].track_metadata || {},
+              artistName = meta.artist_name || "",
+              trackName = meta.track_name || "",
+              albumName = meta.release_name || "";
+
+            if (artistName && trackName) {
+              var lastfmUser = options.username,
+                artistUrl =
+                  "https://www.last.fm/user/"
+                  + encodeURIComponent(lastfmUser)
+                  + "/library/music/"
+                  + encodeURIComponent(artistName)
+                  + "/",
+                trackUrl = buildLastFmTrackUrl(
+                  lastfmUser,
+                  artistName,
+                  albumName,
+                  trackName,
+                ),
+                html = "";
+
+              if (options.icon) {
+                html +=
+                  '<p class="playing-now"><img src="'
+                  + options.icon
+                  + '" class="icon" alt="" />&nbsp;</p>';
+              }
+
+              html +=
+                '<span class="titleNowPlaying">Now Playing:<br></span>'
+                + '<p class="playing-now">'
+                + '<object class="bars"><button class="bar bar1" /><button class="bar bar2" /><button class="bar bar3" /></object>'
+                + '<span class="playing-info">'
+                + '<span class="info-connector">Artist: </span>'
+                + '<span class="artist"><a href="'
+                + artistUrl
+                + '" target="_blank" rel="noopener noreferrer">'
+                + artistName
+                + "</a></span>"
+                + '<span class="track"><span class="info-connector"> / Track: </span>'
+                + '<a href="'
+                + trackUrl
+                + '" target="_blank" rel="noopener noreferrer">'
+                + trackName
+                + "</a></span>";
+
+              if (albumName) {
+                var albumUrl =
+                  "https://www.last.fm/user/"
+                  + encodeURIComponent(lastfmUser)
+                  + "/library/music/"
+                  + encodeURIComponent(artistName)
+                  + "/"
+                  + encodeURIComponent(albumName)
+                  + "/";
+                html +=
+                  '<span class="album"><span class="info-connector"> / Album: </span>'
+                  + '<a href="'
+                  + albumUrl
+                  + '" target="_blank" rel="noopener noreferrer">'
+                  + albumName
+                  + "</a></span>";
+              }
+
+              html += "</span></p>";
+
+              $myDiv.show();
+              update(html);
+              return;
+            }
+          }
+
+          showNotPlaying();
+        })
+        .fail(function () {
+          showNotPlaying();
+        });
     }
 
-    return this.each(function () {
-      recentTracksClass($(this), opts);
-    });
-  };
+    if (refresh > 0) {
+      timer = window.setInterval(nowPlayingInterval, refresh * 1000);
+    }
 
-  $.fn.lastplayed.defaults = {
-    limit: 20,
-    refresh: 0,
-    cover: true,
-    datetime: true,
-    grow: false,
-    shownowplaying: true,
+    nowPlayingInterval();
   };
-
-  /* ################################# Now Playing Function ################################ */
 
   $.fn.nowplaying = function (options) {
     var opts = $.extend({}, $.fn.nowplaying.defaults, options);
-
-    if (typeof options.username === "undefined") {
+    if (!opts.username && !opts.lbUsername) {
       return this;
     }
-
-    if (typeof options.apikey === "undefined") {
-      return this;
-    }
-
     return this.each(function () {
       nowPlayingClass($(this), opts);
     });
   };
 
   $.fn.nowplaying.defaults = {
+    username: "",
+    lbUsername: "",
     refresh: 0,
     icon: false,
     hide: false,
