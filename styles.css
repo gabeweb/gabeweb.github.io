@@ -729,7 +729,10 @@ p.playing-not span {
   display: inline-flex;
 }
 
+#playingInfo p.playing-not a,
 p.playing-not a {
+  display: inline-block;
+  margin: 0 0.4em;
   text-decoration: underline;
 }
 
